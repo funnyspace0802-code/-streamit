@@ -6,27 +6,64 @@ from PIL import Image, ImageDraw, ImageFilter
 import random
 import io
 
-# 페이지 설정
+# -------------------------
+# 페이지 설정 (딱 1번!)
+# -------------------------
 st.set_page_config(page_title="AI Design Studio", layout="wide")
 
-# CSS (디자인)
+# -------------------------
+# 🎨 다크 테마 UI
+# -------------------------
 st.markdown("""
 <style>
-body {background-color: #0e1117;}
-.block-container {padding: 2rem;}
+
+/* 전체 배경 */
+html, body, [class*="css"] {
+    background-color: #0b0f19 !important;
+    color: #ffffff !important;
+}
+
+/* 메인 */
+.block-container {
+    padding: 2rem;
+}
+
+/* 카드 */
+div[data-testid="stVerticalBlock"] {
+    background-color: #111827;
+    padding: 15px;
+    border-radius: 15px;
+}
+
+/* 버튼 */
 .stButton>button {
     background: linear-gradient(90deg,#6a5cff,#8f7cff);
     color: white;
     border-radius: 10px;
     height: 3em;
     width: 100%;
+    border: none;
 }
+
+/* 입력 UI */
+.stFileUploader, .stSelectbox, .stSlider {
+    background-color: #1f2937;
+    padding: 10px;
+    border-radius: 10px;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
-st.title("🎨 AI Design Studio")
-st.caption("두 이미지를 기반으로 새로운 디자인 생성")
+# -------------------------
+# 제목
+# -------------------------
+st.markdown("<h1 style='color:#8f7cff;'>🎨 AI Design Studio</h1>", unsafe_allow_html=True)
+st.caption("두 이미지를 기반으로 새로운 디자인을 생성합니다")
 
+# -------------------------
+# 레이아웃
+# -------------------------
 col1, col2 = st.columns([1,2])
 
 # -------------------------
@@ -43,10 +80,10 @@ with col1:
 
     style_mode = st.selectbox(
         "스타일",
-        ["자동", "미니멀", "다이나믹", "오가닉"]
+        ["자동", "미니멀", "다이나믹", "오가닉", "블랙"]
     )
 
-    generate_btn = st.button("✨ 생성")
+    generate_btn = st.button("✨ 디자인 생성")
 
 # -------------------------
 # 기능 함수
@@ -55,8 +92,10 @@ def get_colors(img, k=4):
     img = np.array(img)
     img = cv2.resize(img, (150,150))
     pixels = img.reshape(-1,3)
+
     kmeans = KMeans(n_clusters=k, n_init=10)
     kmeans.fit(pixels)
+
     return [tuple(map(int,c)) for c in kmeans.cluster_centers_]
 
 def get_edges(img):
@@ -66,10 +105,18 @@ def get_edges(img):
 
 def create_art(img1, img2, complexity, blur_strength, style_mode):
     colors = get_colors(img1) + get_colors(img2)
+
+    # 검은 배경일 때 색 밝게
+    if style_mode == "블랙":
+        colors = [tuple(min(255, c+60) for c in color) for color in colors]
+
     edges1 = get_edges(img1)
     edges2 = get_edges(img2)
 
-    if style_mode == "미니멀":
+    # 배경
+    if style_mode == "블랙":
+        bg = (0,0,0)
+    elif style_mode == "미니멀":
         bg = (240,240,240)
     elif style_mode == "다이나믹":
         bg = (30,30,30)
@@ -81,6 +128,7 @@ def create_art(img1, img2, complexity, blur_strength, style_mode):
     canvas = Image.new("RGB", (900,1200), bg)
     draw = ImageDraw.Draw(canvas)
 
+    # 도형 생성
     for _ in range(complexity):
         color = random.choice(colors)
         x = random.randint(0,900)
@@ -97,6 +145,7 @@ def create_art(img1, img2, complexity, blur_strength, style_mode):
         else:
             draw.polygon([(x,y),(x+w,y),(x+w//2,y+h)], fill=color)
 
+    # 엣지 반영
     def overlay(edges):
         e = Image.fromarray(edges).resize((900,1200)).convert("L")
         e = e.point(lambda x: x*0.3)
@@ -105,7 +154,9 @@ def create_art(img1, img2, complexity, blur_strength, style_mode):
     overlay(edges1)
     overlay(edges2)
 
+    # 블러
     canvas = canvas.filter(ImageFilter.GaussianBlur(blur_strength))
+
     return canvas
 
 # -------------------------
